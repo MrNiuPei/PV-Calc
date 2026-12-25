@@ -96,7 +96,12 @@ eq('手动重测入口存在', /data-netq-recheck/.test(app), true);
 eq('字典 BOM 增 brand 列', /COLS\.bom[\s\S]{0,400}\['brand'/.test(dict), true);
 eq('calc 透传 brand', /brand:/.test(read('core/calc.js')), true);
 eq('styles 有 netq 规则', /\.netq/.test(css), true);
-eq('start.cjs 运行清单登记 netq.js', /core.{1,3}netq\.js/.test(fs.readFileSync(path.join(root, '..', 'start.cjs'), 'utf8')), true);
+/* start.cjs 的位置随布局变：git 仓里在 pv-calc 上一级，发布副本是平铺同级。
+   只按一种布局找，另一处就会 ENOENT 直接 crash，而不是记一条失败。 */
+const startCands = [path.join(root, 'start.cjs'), path.join(root, '..', 'start.cjs')];
+const startPath = startCands.filter(f => fs.existsSync(f))[0];
+eq('能定位到 start.cjs（两种布局皆可）', !!startPath, true);
+eq('start.cjs 运行清单登记 netq.js', !!startPath && /core.{1,3}netq\.js/.test(fs.readFileSync(startPath, 'utf8')), true);
 eq('仍然零外链', !/cdn|unpkg|jsdelivr|googleapis/i.test(html), true);
 eq('空参考价不会被当成 0 元填入', /raw === "" \|\| !isFinite\(v\)/.test(app) && !/n\(inp && inp\.value, NaN\)/.test(app), true);
 eq('回填后同步 BOM 单价格', /input\[data-c=/.test(app) && /cell\.value = v/.test(app), true);
