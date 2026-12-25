@@ -47,7 +47,7 @@ const (
 
 // Version / BuildTime 由 build.ps1 通过 -ldflags -X 注入。
 var (
-	Version   = "2.1.0" // 兜底值；正式包由 build.ps1 -ldflags -X main.Version 覆盖
+	Version   = "dev" // 未注入时的占位：故意不给数字，免得漏 -ldflags 时静默伪装成某个正式版
   BuildTime = "unknown"
 )
 

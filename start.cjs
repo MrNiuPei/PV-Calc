@@ -73,6 +73,20 @@ function cmdCheck(quiet) {
     if (fs.statSync(dj).mtimeMs + 1000 < newest) { fail++; bad('assets/data.js 落后于 data/*.json —— 跑 node start.cjs build'); }
     else ok('data.js 不比 data/*.json 旧');
   }
+  /* 版本口径：package.json 是唯一真源，core/calc.js 的引擎常量必须与它相等。
+     不查这一条，就会出现 exe --version 报一个版本、界面「引擎 v」和导出 JSON 里的
+     engine 字段报另一个版本——这类矛盾没人会在发布前主动去看。 */
+  const pkgPath = [path.join(HERE, 'package.json'), path.join(PRJ, 'package.json')].filter((p) => fs.existsSync(p))[0];
+  const calcPath = path.join(PRJ, 'core', 'calc.js');
+  if (!pkgPath || !fs.existsSync(calcPath)) { fail++; bad('版本自检缺文件：package.json 或 core/calc.js 不在位'); }
+  else {
+    const pv = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '';
+    const mv = fs.readFileSync(calcPath, 'utf8').match(/var VERSION\s*=\s*'([^']+)'/);
+    if (!/^\d+\.\d+\.\d+$/.test(pv)) { fail++; bad('package.json 的 version 不是 x.y.z：' + pv); }
+    else if (!mv) { fail++; bad('core/calc.js 里找不到 var VERSION 声明，无法核对版本口径'); }
+    else if (mv[1] !== pv) { fail++; bad('版本漂移：package.json ' + pv + ' ≠ core/calc.js ' + mv[1] + '（两者必须一起升）'); }
+    else ok('版本口径一致 v' + pv);
+  }
   if (!quiet) ok('Node ' + process.version + ' · 源码指纹 ' + gitStamp());
   return fail === 0;
 }

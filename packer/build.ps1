@@ -1,12 +1,12 @@
 # PV-Calc 绿色版一键打包脚本（只读 pv-calc 源码，不修改它）
 # 用法：
-#   pwsh -File build.ps1
-#   pwsh -File build.ps1 -Version 2.1.0
+#   pwsh -File build.ps1                          版本号取仓根 package.json
+#   pwsh -File build.ps1 -Version 2.1.0         显式覆盖（发布 hotfix 时用）
 #   pwsh -File build.ps1 -Arch 386      # 另出 32 位版
 #   pwsh -File build.ps1 -SharedCache   # 用用户目录的 Go 缓存（默认用本目录 .gocache）
 param(
   [string]$Src = '',
-  [string]$Version = '2.1.0',
+  [string]$Version = '',
   [string]$Arch = 'amd64',
   [switch]$SharedCache,
   [switch]$NoFreshFix,
@@ -16,6 +16,19 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Src) { $c1 = Join-Path (Split-Path -Parent $root) 'pv-calc'; if (Test-Path (Join-Path $c1 'index.html')) { $Src = $c1 } elseif (Test-Path (Join-Path $root 'index.html')) { $Src = $root } else { throw "找不到站点源目录 $c1 或 $root：用 -Src 指定含 index.html 的目录" } }
 $Src = (Resolve-Path $Src).Path
+
+# 版本号单一真源 = package.json。此前这里写死默认值，于是 package.json、core/calc.js
+# 的引擎常量、main.go 的兜底值三处各改各的，出现过 exe --version 报 2.1.0 而包内
+# 引擎常量仍是 2.0.0 的自相矛盾。现在不传 -Version 就从 package.json 读，读不到即失败。
+if (-not $Version) {
+  $pkgFile = @((Join-Path $root 'package.json'), (Join-Path (Split-Path -Parent $root) 'package.json')) |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+  if (-not $pkgFile) { throw "找不到 package.json，无法确定版本号：用 -Version 显式指定" }
+  $Version = (Get-Content $pkgFile -Raw | ConvertFrom-Json).version
+  if (-not $Version) { throw "$pkgFile 缺少 version 字段" }
+  if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "package.json 的 version 不是 x.y.z 形式：$Version" }
+  Write-Host "[1/4] 版本号 : $Version（取自 $pkgFile）"
+}
 $dist = Join-Path $root 'dist'
 if ($Arch -eq '386') { $goarch = '386' } else { $goarch = 'amd64' }
 $name = 'PV-Calc-windows-' + $goarch + '.exe'
