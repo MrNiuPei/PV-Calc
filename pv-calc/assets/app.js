@@ -98,7 +98,7 @@ function blankState() {
   var pv = DD.presets && DD.presets.items && DD.presets.items[0];
   var st = { city: '上海', pshMode: 'worst', preset: pv ? pv.id : null, params: defaultParams(),
     res: seedRes(cityByName('上海'), pv), module: moduleFromCatalog(pv && pv.module ? pv.module : 'pv550rp'),
-    loads: [], pin: null, bom: {}, bomQty: {}, proj: projDefault(pv) };
+    loads: [], pin: null, bom: {}, bomQty: {}, bomNote: {}, bomDraft: {}, proj: projDefault(pv) };
   bomItems().forEach(function (b) { st.bom[b.key] = b.price; st.bomQty[b.key] = b.qty; });
   var cc = cityByName(st.city);
   if (cc) { st.params.lat = cc.lat; st.params.tilt = window.PVCalc.suggestTilt(cc.lat); }
@@ -151,8 +151,9 @@ function input() {
     lDc: n(q.lDc, 20), uDrop: n(q.uDrop, .03), kCond: n(q.kCond, 56), kGenMin: n(q.kGenMin, 1),
     nSeries: n(q.nSeries, 0),
     bom: bomItems().map(function (b) {
-      return { key: b.key, cat: b.cat, name: b.name, spec: b.spec, unit: b.unit, auto: b.auto,
-        qty: b.auto ? 0 : n(state.bomQty[b.key], b.qty), price: n(state.bom[b.key], b.price), note: b.note };
+      return { key: b.key, cat: b.cat, name: b.name, brand: b.brand, spec: b.spec, unit: b.unit, auto: b.auto,
+        qty: b.auto ? 0 : n(state.bomQty[b.key], b.qty), price: n(state.bom[b.key], b.price),
+        note: (state.bomNote && state.bomNote[b.key] !== undefined) ? state.bomNote[b.key] : b.note };
     })
   };
 }
@@ -606,6 +607,7 @@ function renderBom(R) {
     + '<button class="btn sm" type="button" data-bpnone="1">清空</button>'
     + '<span class="hint" id="bomPickCount"></span>';
   syncBomPick(items);
+  renderBomSource(items);
   var cm = $('#costMeta');
   if (cm) cm.textContent = items.length + ' 行 · 总投资 ' + fmt(R.cost.CAPEX, 0) + ' ¥';
   var rows = [['单位装机造价', fmt(R.cost.c_pv, 2), '¥/Wp'], ['单位储能造价', fmt(R.cost.c_bat, 0), '¥/kWh'],
@@ -616,6 +618,159 @@ function renderBom(R) {
       + '<span class="u"> ' + x[2] + '</span></span></div>'; }).join('');
 }
 
+/* ---- 联网查价（在线给搜索直达 + 回填，离线折叠） ----
+   为什么不是「自动抓价」：实测京东对机器请求 302 进风控页，1688 / 淘宝 / 爱采购
+   不返回 CORS 头，浏览器 fetch 取不到价格。所以这里只做「按行生成直达链接 +
+   人工核价回填」并留痕，不假装能自动出价。
+   在线判定同理不能只信 navigator.onLine：内网插着网线它也是 true。 */
+var NETQ = window.PVNetQ;
+var NETQ_TTL = 5 * 60 * 1000;   // 判定结果短时缓存，避免每次重算都发探针
+var netqState = "unknown", netqAt = 0, netqOpen = null, netqBusy = false;
+function netqLabel(s) { return s === "online" ? "已联网" : s === "offline" ? "离线" : s === "probing" ? "检测中" : "未检测"; }
+function netqItems(R) { return ((R && R.cost) || {}).items || []; }
+function netqRowOf(k) { return netqItems(window.__R).filter(function (x) { return x.key === k; })[0] || null; }
+function netqDraftOf(x) { return (state.bomDraft && state.bomDraft[x.key] !== undefined) ? state.bomDraft[x.key] : ""; }
+function netqNoteOf(x) {
+  if (state.bomNote && state.bomNote[x.key] !== undefined) return state.bomNote[x.key];
+  return x.note || "";
+}
+/* 单目标探针：fetch(no-cors) 可达即 opaque resolve；file:// 下 Origin 为 null 会被直接
+   拒，退回图片探针（图片请求不受 CORS 约束）。两路都失败才算这个目标连不上。 */
+function netqProbeOne(u) {
+  return new Promise(function (res) {
+    var done = false;
+    function fin(ok) { if (done) return; done = true; res({ url: u, ok: !!ok }); }
+    var to = setTimeout(function () { fin(false); }, 3500);
+    function viaImage() {
+      var im = new Image();
+      im.onload = function () { clearTimeout(to); fin(true); };
+      im.onerror = function () { clearTimeout(to); fin(false); };
+      im.src = u + (u.indexOf("?") >= 0 ? "&" : "?") + "pv=" + Date.now();
+    }
+    if (!window.fetch) { clearTimeout(to); viaImage(); return; }
+    fetch(u, { mode: 'no-cors', cache: 'no-store', credentials: 'omit' })
+      .then(function () { clearTimeout(to); fin(true); })
+      .catch(function () { viaImage(); });
+  });
+}
+function netqSet(s) {
+  netqState = s; netqAt = Date.now();
+  applyNetqFold();
+  renderNetQuote(window.__R || { cost: { items: [] } });
+  netqPaintMeta();
+}
+function netqCheck(force) {
+  if (!NETQ) { netqSet("unknown"); return Promise.resolve("unknown"); }
+  if (!force && netqState !== "unknown" && Date.now() - netqAt < NETQ_TTL) return Promise.resolve(netqState);
+  if (!NETQ.shouldProbe(navigator.onLine)) { netqSet("offline"); return Promise.resolve("offline"); }
+  netqBusy = true; netqPaintMeta();
+  return Promise.all((NETQ.PROBE_TARGETS || []).map(netqProbeOne)).then(function (rs) {
+    netqBusy = false;
+    netqSet(NETQ.resolveOnline(navigator.onLine, rs));
+    return netqState;
+  }).catch(function () { netqBusy = false; netqSet("offline"); return "offline"; });
+}
+/* 折叠规则：离线收成标题行（点开只见离线说明），在线默认展开；
+   netqOpen 记用户的手动选择，null 表示跟随状态自动决定。 */
+function applyNetqFold() {
+  var card = $("#netqCard"); if (!card) return;
+  card.setAttribute("data-net-state", netqState);
+  var open = netqOpen === null ? (netqState === "online" || netqState === "probing") : netqOpen;
+  card.setAttribute("data-net-open", open ? "1" : "0");
+  var tg = $("#netqToggle");
+  if (tg) { tg.textContent = open ? "收起" : "展开"; tg.setAttribute("aria-expanded", open ? "true" : "false"); }
+}
+function netqPaintMeta() {
+  var m = $("#netqMeta"); if (!m) return;
+  var items = netqItems(window.__R);
+  var keyed = NETQ ? items.filter(function (x) { return NETQ.buildQuery(x); }).length : 0;
+  m.textContent = (netqBusy ? "正在确认公网可达… " : "") + netqLabel(netqState)
+    + " · " + keyed + " / " + items.length + " 行有可查关键词";
+}
+function renderNetQuote(R) {
+  var box = $("#netqBox"); if (!box) return;
+  /* 正在联网区里打字时不重建：重建会丢焦点，刚填的参考价也白写 */
+  var ae = document.activeElement;
+  if (ae && box.contains(ae) && box.getAttribute("data-live-state") === netqState) { netqPaintMeta(); return; }
+  var items = netqItems(R);
+  if (!items.length) { box.innerHTML = '<div class="empty">先填负荷算出方案，这里按行给出采购搜索词。</div>'; return; }
+  if (netqState !== "online") {
+    box.className = "netq-off"; box.setAttribute("data-live-state", netqState);
+    box.innerHTML = '<p class="hint">'
+      + (netqState === "probing"
+        ? '正在确认真的能出公网：<b>navigator.onLine</b> 只代表网卡在，插着网线没外网也是 true。'
+        : '当前判定为<b>离线</b>（连不上公网），联网查价已折叠。BOM 单价照旧手改，计算与打印不受影响。')
+      + '</p><div class="top-tools"><button class="btn sm" type="button" data-netq-recheck="1">重新检测网络</button>'
+      + '<button class="btn sm" type="button" data-netq-copy="1">复制全部搜索词</button></div>';
+    return;
+  }
+  var PS = NETQ.PLATFORMS || [];
+  box.className = "netq-list"; box.setAttribute("data-live-state", netqState);
+  box.innerHTML = '<p class="hint">搜索词取「品牌/型号 + 规格」，没填品牌退化成「名称 + 规格」。点平台名开新窗口核价，把看到的价填进本行格子，再点那家的「填入」写进单价并留痕。</p>'
+    + items.map(function (x) {
+      var kw = NETQ.buildQuery(x);
+      if (!kw) return '<div class="netq-row muted"><b>' + esc(x.name) + '</b><span class="hint">名称与规格皆空，无法生成搜索词</span></div>';
+      var links = PS.map(function (p) {
+        return '<span class="netq-p"><a href="' + NETQ.platformUrl(p.id, kw) + '" target="_blank" rel="noopener noreferrer">'
+          + esc(p.name) + '</a><button class="btn xs" type="button" data-netq-fill="' + esc(x.key) + '" data-netq-plat="' + esc(p.name) + '">填入</button></span>';
+      }).join('');
+      var note = netqNoteOf(x);
+      return '<div class="netq-row"><div class="netq-h"><b>' + esc(x.name) + '</b>'
+        + '<span class="hint">' + (x.brand ? '品牌/型号：' + esc(x.brand) : '未填品牌，按名称 + 规格搜') + '</span>'
+        + (NETQ.hasTrace(note) ? '<span class="tag">已留痕</span>' : '') + '</div>'
+        + '<div class="netq-kw"><code>' + esc(kw) + '</code>'
+        + '<button class="btn xs" type="button" data-netq-copyone="' + esc(x.key) + '">复制</button></div>'
+        + '<div class="netq-links">' + links + '</div>'
+        + '<div class="netq-fill">参考价 ¥<input class="num" data-nqp="' + esc(x.key) + '" inputmode="decimal" value="' + esc(netqDraftOf(x)) + '" placeholder="' + fmt(x.price, 0) + '"></div></div>';
+    }).join('');
+}
+/* 回填：单价写进 state.bom，来源写进 state.bomNote。同一行重复回填只替换【】标记段，
+   原来的备注（如「含 BMS」）保留在前，不会越填越长。 */
+function netqFill(key, platName) {
+  if (!NETQ) return;
+  var x = netqRowOf(key); if (!x) return;
+  var inp = document.querySelector('[data-nqp="' + key + '"]');
+  var raw = inp ? String(inp.value).trim() : "";
+  var v = parseFloat(raw);
+  /* 不能图省事用 n(raw, NaN)：n 在兜底值本身也非有限时返回 0，
+     会把空输入当成「0 元」写进单价，静默把这项造价清零。 */
+  if (raw === "" || !isFinite(v) || v < 0) { flash("参考价要填非负数字", "error"); if (inp) inp.focus(); return; }
+  state.bom[key] = v;
+  if (!state.bomNote) state.bomNote = {};
+  state.bomNote[key] = NETQ.mergeTrace(netqNoteOf(x), NETQ.traceNote(platName || "联网核价", todayStr()));
+  if (state.bomDraft) delete state.bomDraft[key];
+  recompute();
+  /* 单价格属用户输入列，重算走 in-place 分支不自刷它：回填后手动对齐，
+     否则合计已经变了、格子里还是旧价，看着就像没填进去。 */
+  var cell = document.querySelector('input[data-c="' + key + '"]');
+  if (cell) cell.value = v;
+  flash(x.name + " 单价已填 " + fmt(v, 0) + " ¥ · 来源 " + (platName || "联网核价") + " " + todayStr());
+}
+function netqCopyAll() {
+  if (!NETQ) return;
+  var lines = netqItems(window.__R).map(function (x) {
+    var kw = NETQ.buildQuery(x); return kw ? x.name + '\t' + kw : null;
+  }).filter(Boolean);
+  if (!lines.length) { flash("没有可复制的搜索词（先填品牌或规格）", "error"); return; }
+  copyText(lines.join("\n")).then(function () { flash("已复制 " + lines.length + " 行搜索词"); },
+    function () { flash("复制失败，请手动选中文本", "error"); });
+}
+function netqCopyOne(key) {
+  var x = netqRowOf(key); if (!x || !NETQ) return;
+  var kw = NETQ.buildQuery(x);
+  if (!kw) { flash('该行名称与规格皆空', 'error'); return; }
+  copyText(kw).then(function () { flash("已复制搜索词：" + kw); },
+    function () { flash("复制失败，请手动选中", "error"); });
+}
+/* 打印稿的价格依据：只列已留痕的行，无痕迹时整块不出字，不占纸面 */
+function renderBomSource(items) {
+  var el = $("#bomSrcNote"); if (!el) return;
+  if (!NETQ) { el.innerHTML = ""; return; }
+  var hit = (items || []).filter(function (x) { return NETQ.hasTrace(netqNoteOf(x)); });
+  if (!hit.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="bom-src"><b>联网核价留痕</b>'
+    + hit.map(function (x) { return '<span>' + esc(x.name) + ' · ' + esc(netqNoteOf(x)) + '</span>'; }).join('') + '</div>';
+}
 /* ---- 电池电压平台选型卡（读 R.sizing 的 Wh / W 口径） ---- */
 function renderBattSizing(R) {
   var box = $('#battSizing'); if (!box) return;
@@ -717,7 +872,7 @@ function recompute() {
   /* 交/直流制式集合变了才重排参数区：隐藏或恢复交流侧参数 */
   var noAc = R.load.kind === 'dc';
   if (noAc !== lastNoAc) { lastNoAc = noAc; renderParams(); }
-  renderBattSizing(R); renderRes(R); renderLoads(R); renderResults(R);
+  renderBattSizing(R); renderRes(R); renderLoads(R); renderResults(R); renderNetQuote(R); netqPaintMeta();
   $('#chart').innerHTML = PVChart.monthly(R);
   $('#ruler').innerHTML = PVChart.ruler(R, state);
   var ms = $('#monthSum');
@@ -863,6 +1018,8 @@ function bind() {
     }
     if (t.dataset && t.dataset.c) { state.bom[t.dataset.c] = n(t.value, 0); bad(t); recompute(); return; }
     if (t.dataset && t.dataset.q) { state.bomQty[t.dataset.q] = n(t.value, 0); bad(t); recompute(); return; }
+    /* 联网参考价草稿：只暂存不重算，避免每敲一个字符重建联网区导致掉焦点 */
+    if (t.dataset && t.dataset.nqp) { if (!state.bomDraft) state.bomDraft = {}; state.bomDraft[t.dataset.nqp] = t.value; return; }
     if (t.dataset && t.dataset.k !== undefined) {
       var tr = t.closest('tr'); if (!tr || tr.dataset.i === undefined) return;
       var i = +tr.dataset.i;
@@ -898,6 +1055,14 @@ function bind() {
     var ps = ev.target.closest('[data-picksel]');
     if (ps) { state.battPick = {}; var rc = lastSizing && lastSizing.recommend; if (rc) state.battPick[rc.vClass] = true; renderBattSizing(window.__R || {}); save(); return; }
     var pl = ev.target.closest('[data-plat]'); if (pl) { applyPlatform(+pl.dataset.plat); return; }
+    var nqf = ev.target.closest('[data-netq-fill]');
+    if (nqf) { netqFill(nqf.dataset.netqFill, nqf.dataset.netqPlat); return; }
+    var nq1 = ev.target.closest('[data-netq-copyone]'); if (nq1) { netqCopyOne(nq1.dataset.netqCopyone); return; }
+    var nqc = ev.target.closest('[data-netq-copy]'); if (nqc) { netqCopyAll(); return; }
+    var nqr = ev.target.closest('[data-netq-recheck]');
+    if (nqr) { netqOpen = true; netqCheck(true).then(function (s) { flash('网络状态：' + netqLabel(s)); }); return; }
+    var nqt = ev.target.closest('#netqToggle');
+    if (nqt) { var nqcard = $('#netqCard'); netqOpen = !(nqcard && nqcard.getAttribute('data-net-open') === '1'); applyNetqFold(); return; }
     var md = ev.target.closest('[data-mode]'); if (md && !md.closest('[role=tablist]')) { state.pshMode = md.dataset.mode; renderAll(); return; }
     var tm = ev.target.closest('[data-tmode]'); if (tm) { applyTiltMode(tm.dataset.tmode); flash('倾角口径：' + (tm.dataset.tmode === 'winter' ? '冬季加权（φ+' + n(state.params.tiltShift, 15) + '°）' : '全年最优')); return; }
   });
@@ -957,6 +1122,10 @@ function statics() {
   if (dl) dl.innerHTML = ((DD.cities && DD.cities.cities) || []).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
   $('#dataStamp').textContent = '数据版本 ' + (D.built || '—') + ' · 引擎 v' + (window.PVCalc.version || '—');
 }
+/* 网络状态中途变化界面要跟着走：断网立刻折叠，恢复后重新确认公网可达。
+   onLine 翻转事件本身可靠，探针负责补上「有网卡 ≠ 有公网」那一段判定。 */
+window.addEventListener('online', function () { netqOpen = null; netqCheck(true); });
+window.addEventListener('offline', function () { netqOpen = null; netqSet('offline'); });
 window.addEventListener('DOMContentLoaded', function () {
   state = load() || blankState();
   if (!state || !state.params || !state.loads || !state.res || !state.module) state = blankState();
@@ -967,6 +1136,9 @@ window.addEventListener('DOMContentLoaded', function () {
     if (l.volt === undefined || l.volt === null || l.volt === '') l.volt = l.ac ? n(state.params.vAc, 220) : n(state.params.vSys, 48);
   });
   if (!state.bomQty) state.bomQty = {};
+  /* 老存档没有联网核价留痕：补空对象，不报错也不覆盖原备注 */
+  if (!state.bomNote || typeof state.bomNote !== 'object') state.bomNote = {};
+  if (!state.bomDraft || typeof state.bomDraft !== 'object') state.bomDraft = {};
   if (!state.proj) state.proj = projDefault();
   if (state.battPick && typeof state.battPick === 'object') { /* 沿用已存选择 */ } else state.battPick = null;
   if (state.bomPick && typeof state.bomPick === 'object') { /* 沿用已存选择 */ } else state.bomPick = null;
@@ -979,6 +1151,7 @@ window.addEventListener('DOMContentLoaded', function () {
   try { var th = localStorage.getItem('pvsizer.theme'); if (th) document.documentElement.setAttribute('data-theme', th); } catch (e) {}
   p_probe();
   bind(); statics(); renderAll();
+  applyNetqFold(); netqCheck();
   window.PVChart.onResize = function () { recompute(); };
   window.__pvHooks = { edit: function (tabKey, id) {
     if (tabKey === 'panels' && state.module && state.module.id === id) { state.module = moduleFromCatalog(id); renderModule(); }

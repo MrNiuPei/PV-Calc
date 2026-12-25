@@ -19,7 +19,7 @@ COLS.batteries = [['name', '规格', 'text'], ['chem', '体系', 'text'], ['vNom
 COLS.inverters = [['name', '描述', 'text'], ['w', '额定 W', 'num'], ['vNom', '输入 V', 'num'], ['surgeFactor', '峰值倍数', 'num'], ['wave', '波形', 'text']];
 COLS.params = [['label', '参数名', 'text'], ['key', '键', 'text'], ['value', '默认值', 'num'], ['min', '下限', 'num'], ['max', '上限', 'num'], ['unit', '单位', 'text'], ['section', '界面分区', 'text'], ['hint', '说明', 'text']];
 COLS.tilt = [['label', '月份', 'text'], ['value', '倾角修正系数', 'num'], ['note', '备注', 'text']];
-COLS.bom = [['cat', '类别', 'text'], ['name', '设备 / 材料', 'text'], ['spec', '规格型号', 'text'], ['unit', '单位', 'text'], ['qty', '数量', 'num'], ['price', '单价 ¥', 'num'], ['note', '备注', 'text']];
+COLS.bom = [['cat', '类别', 'text'], ['name', '设备 / 材料', 'text'], ['brand', '品牌 / 型号', 'text'], ['spec', '规格型号', 'text'], ['unit', '单位', 'text'], ['qty', '数量', 'num'], ['price', '单价 ¥', 'num'], ['note', '备注', 'text']];
 function M(q) { return String(q == null ? '' : q).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function rows(k) {
   if (k === 'cities') return DD.cities.cities.map(function (c) { var o = { name: c.name, lat: c.lat, lon: c.lon, annual: c.annual }; M12.forEach(function (i) { o['m' + i] = c.pshMonthly[i]; }); return o; });

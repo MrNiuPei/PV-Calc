@@ -350,7 +350,7 @@
       var b = b0 || {};
       var q = (b.auto && qtyMap[b.auto] !== undefined) ? qtyMap[b.auto] : num(b.qty, 0);
       var off = !hasAc && AC_ITEMS.indexOf(b.key) >= 0;
-      return { key: b.key || '', cat: b.cat || '', name: b.name || '', spec: b.spec || '',
+      return { key: b.key || '', cat: b.cat || '', name: b.name || '', brand: b.brand || '', spec: b.spec || '',
         unit: b.unit || '', qty: off ? 0 : q, auto: b.auto || '', price: num(b.price, 0),
         note: off ? '全直流方案不配' : (b.note || '') };
     });

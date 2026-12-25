@@ -219,3 +219,26 @@ table.sum td.n { color:var(--text3); font-size:11px; }
   .print-off { display:none !important; }
   body { font-size:11px; }
 }
+/* ---- 联网查价 ----
+   离线折叠由 data-net-open 控制：卡片标题行仍在，展开只见离线说明，不渲染平台入口。
+   判定为在线才铺搜索词与各平台直达。 */
+#netqCard[data-net-open="0"] .body { display:none; }
+#netqCard[data-net-state="offline"] > header h2::after { content:" · 离线"; color:var(--text3); font-weight:400; }
+.netq-list { display:flex; flex-direction:column; gap:var(--s2); }
+.netq-row { display:flex; flex-direction:column; gap:6px; border:1px solid var(--line1); border-radius:var(--r1); padding:var(--s2) var(--s3); }
+.netq-row.muted { opacity:.6; }
+.netq-h { display:flex; flex-wrap:wrap; gap:var(--s2); align-items:baseline; }
+.netq-kw { display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center; }
+.netq-kw code { font-family:var(--mono); font-size:12px; background:var(--bg2); padding:2px 6px; border-radius:var(--r1); word-break:break-all; }
+.netq-links { display:flex; flex-wrap:wrap; gap:var(--s2); }
+.netq-p { display:inline-flex; align-items:center; gap:4px; }
+.netq-p a { font-size:12px; color:var(--primary); text-decoration:none; border:1px solid var(--line1); border-radius:var(--r-pill); padding:2px 9px; }
+.netq-p a:hover { border-color:var(--primary); text-decoration:underline; }
+.netq-p a:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.netq-fill { display:flex; align-items:center; gap:var(--s2); font-size:12px; color:var(--text3); }
+.netq-fill input { width:104px; }
+.btn.xs { min-height:24px; padding:0 7px; font-size:11px; }
+.bom-src { font-size:10px; color:var(--text3); margin-top:6px; }
+.bom-src b { display:block; margin-bottom:2px; }
+.bom-src span { display:block; }
+

@@ -151,9 +151,13 @@
       <div class="body vstack"><div class="top-tools no-print" id="bomPickBar"></div><div class="grid-wrap"><table class="grid" id="bomTable">
         <thead><tr><th class="col-i">#</th><th>类别</th><th>设备 / 材料</th><th>规格</th><th class="r">数量</th><th>单位</th><th class="r">单价 ¥</th><th class="r">金额 ¥</th><th class="r">占比</th></tr></thead>
         <tbody id="bomBody"></tbody><tfoot><tr id="bomTot"></tr></tfoot>
-      </table></div><div class="vstack" id="costBox" style="margin-top:14px"></div></div>
+      </table></div><div class="only-print" id="bomSrcNote"></div><div class="vstack" id="costBox" style="margin-top:14px"></div></div>
     </section>
 
+    <section class="card no-print" id="netqCard" data-net-state="unknown" data-net-open="0">
+      <header><h2>联网查价</h2><span class="sp hint" id="netqMeta"></span><button class="btn sm" id="netqToggle" type="button" aria-expanded="false">展开</button><span class="tag">核价回填</span></header>
+      <div class="body vstack"><div id="netqBox"></div></div>
+    </section>
     <section class="card no-print" id="dictCard"><details class="adv"><summary>10 · 后台数据字典（辐照 / 辐照修正 / 设备 / 组件 / 电池 / 逆变器 / 参数 / 造价清单）</summary>
       <div class="tabs" id="dictTabs" role="tablist"></div>
       <div class="body">
@@ -192,6 +196,7 @@
 <noscript><p style="padding:24px">本计算器需要 JavaScript，请在浏览器中启用后重试。</p></noscript>
 <script src="assets/data.js"></script>
 <script src="core/calc.js"></script>
+<script src="core/netq.js"></script>
 <script src="assets/chart.js"></script>
 <script src="assets/dict.js"></script>
 <script src="assets/app.js"></script>

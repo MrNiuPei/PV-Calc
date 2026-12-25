@@ -33,7 +33,7 @@ function locate() {
 }
 const PRJ = locate();
 /* 绿色版运行时只需要这 7 个文件，与 build.ps1 的暂存清单保持一致 */
-const RUNTIME = ['index.html', 'assets/app.js', 'assets/chart.js', 'assets/data.js', 'assets/data.json', 'assets/dict.js', 'assets/styles.css', 'assets/lucian.css', 'assets/lucian.js', 'core/calc.js'];
+const RUNTIME = ['index.html', 'assets/app.js', 'assets/chart.js', 'assets/data.js', 'assets/data.json', 'assets/dict.js', 'assets/styles.css', 'assets/lucian.css', 'assets/lucian.js', 'core/calc.js', 'core/netq.js'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 const ok = (m) => console.log('  ✓ ' + m);
 const bad = (m) => console.log('  ✗ ' + m);
