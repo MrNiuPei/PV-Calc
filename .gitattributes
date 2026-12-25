@@ -1,0 +1,4 @@
+# Windows 专用工具链：PowerShell 与批处理脚本固定 CRLF，避免 clone 后与打包机上不等价。
+# 其余文本由 core.autocrlf 处理，不额外干预。
+*.ps1 text eol=crlf
+*.bat text eol=crlf
