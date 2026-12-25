@@ -1,6 +1,6 @@
 {
   "name": "pv-calc",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "离网光伏选型计算器 · 零依赖纯前端；此 package.json 只提供统一命令，无第三方依赖",
   "type": "commonjs",

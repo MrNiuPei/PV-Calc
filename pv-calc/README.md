@@ -24,7 +24,7 @@
 | node start.cjs serve [端口] | 只起服务，默认 8765，被占用自动顺延；响应头 no-store，改完刷新即生效，不用再 Ctrl+F5 |
 | node start.cjs test | 聚合跑十套测试，失败非零退出 |
 | node start.cjs build | 由 tools/build-data.cjs 重编译 assets/data.js |
-| node start.cjs pack [-Version 1.6.0] | 调打包壳出 exe 并自动跑冒烟；壳路径可用 PVCALC_SHELL 覆盖，默认 D:\WORK\PV-Calc |
+| node start.cjs pack [-Version 2.1.0] | 调仓内 `packer/` 打包壳出 exe 并自动跑冒烟；外部壳可用 PVCALC_SHELL 覆盖 |
 | node start.cjs stamp | 打印源码指纹：git 短 sha + 10 个运行时文件哈希，用来核对 exe 里嵌的是哪一版 |
 
 入口文件：开发期 start.cjs（仓库根）→ 站点 pv-calc/index.html；发布物 dist/PV-Calc.exe。

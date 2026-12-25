@@ -2,6 +2,15 @@
 *.out
 *.err
 
+# 打包壳的构建产物与缓存（壳源码本身入库，见 packer/）
+packer/staging/
+packer/dist/
+packer/.gocache/
+packer/.gopath/
+packer/.verify/
+packer/*.log
+packer/go.sum
+
 # 依赖与本地环境
 node_modules/
 

@@ -10,14 +10,14 @@
      node start.cjs                自检 + 起服务 + 打开浏览器（开发默认）
      node start.cjs check          只自检：运行时文件齐全、data.js 是否落后于 data/*.json、引用是否断链
      node start.cjs serve [端口]   只起服务，默认 8765，响应头 no-store（根治 file:// 的 Ctrl+F5 问题）
-     node start.cjs test           聚合跑十套测试，失败非零退出
+     node start.cjs test           聚合跑全部测试套件，失败非零退出
      node start.cjs build          用 tools/build-data.cjs 重编译 assets/data.js
-     node start.cjs pack [-Version 1.6.0]  调 Go 壳打 exe，随后自动跑 verify.ps1 冒烟
+     node start.cjs pack [-Version 2.1.0]  调仓内 packer/ 打 exe，随后自动跑 verify.ps1 冒烟
      node start.cjs stamp          打印源码指纹（git 短 sha + 运行时文件哈希），用于核对 exe 内嵌的是哪一版
 
    依赖：
      开发期：仅 Node ≥ 18（无需 npm install，本仓 0 依赖）
-     打包期：另需 Go 1.27 与 D:\WORK\PV-Calc 打包壳
+     打包期：另需 Go 1.27；打包壳随仓维护，见 packer/（外部壳可用 PVCALC_SHELL 覆盖）
      重跑 Excel 对表：另需 Python + openpyxl（tools/dump-excel.py）
    ===================================================================== */
 'use strict';
@@ -32,7 +32,8 @@ function locate() {
   throw new Error('找不到 index.html：--help 看用法');
 }
 const PRJ = locate();
-/* 绿色版运行时只需要这 7 个文件，与 build.ps1 的暂存清单保持一致 */
+/* 绿色版运行时文件清单；build.ps1 按目录整体暂存 index.html + assets/ + core/，
+   这里逐文件列出只为自检用（缺任一即报错），新增运行时文件必须同步登记 */
 const RUNTIME = ['index.html', 'assets/app.js', 'assets/chart.js', 'assets/data.js', 'assets/data.json', 'assets/dict.js', 'assets/styles.css', 'assets/lucian.css', 'assets/lucian.js', 'core/calc.js', 'core/netq.js'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 const ok = (m) => console.log('  ✓ ' + m);
@@ -123,9 +124,12 @@ function cmdBuild() {
 }
 
 function cmdPack(extra) {
-  const shell = process.env.PVCALC_SHELL || 'D:\\WORK\\PV-Calc';
-  const bp = path.join(shell, 'build.ps1');
-  if (!fs.existsSync(bp)) { bad('找不到打包壳 ' + bp + '（可用环境变量 PVCALC_SHELL 指定）'); return false; }
+  /* 壳优先用仓内 packer/（随仓演进、可 diff 可回溯），其次 PVCALC_SHELL，
+     最后兼容仍把壳放在外部目录的老机器 */
+  const candidates = [path.join(HERE, 'packer'), process.env.PVCALC_SHELL, 'D:\\WORK\\PV-Calc'].filter(Boolean);
+  const shell = candidates.filter((d) => fs.existsSync(path.join(d, 'build.ps1')))[0];
+  const bp = shell ? path.join(shell, 'build.ps1') : path.join(candidates[0], 'build.ps1');
+  if (!shell) { bad('找不到打包壳（仓内 packer/ 缺失，也没设 PVCALC_SHELL）：' + bp); return false; }
   info('打包壳 ' + shell + ' · 源 ' + PRJ);
   /* 必须用 pwsh 7：build.ps1 / verify.ps1 是无 BOM UTF-8，Windows PowerShell 5.1 按 GBK 解码，中文串会吞掉引号导致语法错误 */
   const shellExe = cp.spawnSync('where', ['pwsh'], { stdio: 'ignore' }).status === 0 ? 'pwsh' : 'powershell';
